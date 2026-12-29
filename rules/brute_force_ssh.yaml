@@ -1,0 +1,7 @@
+id: brute_force_ssh
+name: SSH Brute Force
+description: Aynı IP'den 300 saniyede 5 veya daha fazla başarısız SSH girişi
+severity: high
+match: {event_type: ssh_login, status: failed}
+threshold: {count: 5, window_seconds: 300}
+group_by: source_ip

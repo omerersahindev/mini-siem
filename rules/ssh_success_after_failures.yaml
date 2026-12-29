@@ -1,0 +1,8 @@
+id: ssh_success_after_failures
+name: Brute Force Sonrası Başarılı Giriş
+description: 5+ başarısız SSH denemesinden sonra aynı IP'den başarılı giriş
+severity: critical
+match: {event_type: ssh_login, status: success}
+threshold: {count: 1, window_seconds: 300}
+group_by: source_ip
+preceded_by: {event_type: ssh_login, status: failed, count: 5, window_seconds: 300}

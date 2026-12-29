@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini-SIEM</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#18232e;--line:#2b3a48;--text:#dce6ee;--dim:#8da2b5;--low:#5fb3a1;--medium:#e3b341;--high:#f0833a;--critical:#f0506e}
+body{margin:0;padding:24px;background:var(--bg);color:var(--text);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:28px 0 8px}
+#info{color:var(--dim)}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500}
+tr[data-sev] td:first-child{border-left:4px solid var(--c)}
+[data-sev=low]{--c:var(--low)}[data-sev=medium]{--c:var(--medium)}[data-sev=high]{--c:var(--high)}[data-sev=critical]{--c:var(--critical)}
+button{background:none;color:var(--text);border:1px solid var(--dim);padding:3px 10px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--text)}
+</style>
+</head>
+<body>
+<h1>Mini-SIEM</h1><div id="info" role="status">Yükleniyor…</div>
+<p><label>API anahtarı <input id="key" type="password" autocomplete="off"></label></p>
+<h2>Alarmlar</h2>
+<div class="wrap"><table><thead><tr><th>Önem<th>Kural<th>Kaynak IP<th>Olay<th>Durum<th>Güncelleme (UTC)<th>İşlem</tr></thead><tbody id="alerts"></tbody></table></div>
+<h2>Son loglar</h2>
+<div class="wrap"><table><thead><tr><th>Zaman (UTC)<th>Kaynak IP<th>Servis<th>Olay<th>Durum<th>Mesaj</tr></thead><tbody id="logs"></tbody></table></div>
+<script>
+const $ = id => document.getElementById(id);
+const time = t => t.slice(0, 19).replace("T", " ");
+
+$("key").value = sessionStorage.getItem("key") || "";
+$("key").onchange = () => { sessionStorage.setItem("key", $("key").value.trim()); refresh(); };
+
+async function api(url, options = {}) {
+  const headers = { ...options.headers, "X-API-Key": $("key").value.trim() };
+  const response = await fetch(url, { ...options, headers });
+  if (!response.ok) throw new Error(`${response.status}: ${(await response.json()).detail}`);
+  return response.json();
+}
+
+// Log içeriği saldırgan kontrolündedir: yalnızca textContent kullanılır (XSS koruması).
+function row(values) {
+  const tr = document.createElement("tr");
+  for (const value of values) {
+    const td = document.createElement("td");
+    td.append(value);
+    tr.append(td);
+  }
+  return tr;
+}
+
+function action(alert) {
+  const next = { open: ["acknowledged", "Acknowledge"], acknowledged: ["resolved", "Resolve"] }[alert.status];
+  if (!next) return "";
+  const button = document.createElement("button");
+  button.textContent = next[1];
+  button.onclick = async () => {
+    try {
+      await api(`/api/v1/alerts/${alert.id}/status`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next[0] })
+      });
+      await refresh();
+    } catch (error) { window.alert(error.message); }
+  };
+  return button;
+}
+
+async function refresh() {
+  try {
+    const [alerts, logs] = await Promise.all([api("/api/v1/alerts"), api("/api/v1/logs?limit=50")]);
+    $("alerts").replaceChildren(...alerts.map(a => {
+      const tr = row([a.severity, a.rule_name, a.source_ip, a.event_count, a.status, time(a.updated_at), action(a)]);
+      tr.dataset.sev = a.severity;
+      return tr;
+    }));
+    if (!alerts.length) $("alerts").append(row(["Henüz alarm yok"]));
+    $("logs").replaceChildren(...logs.map(l =>
+      row([time(l.timestamp), l.source_ip, l.service, l.event_type, l.status, l.raw_message])));
+    if (!logs.length) $("logs").append(row(["Log yok: scripts/simulator.py çalıştırın"]));
+    $("info").textContent = "5 saniyede bir yenilenir";
+  } catch (error) {
+    $("info").textContent = "Veri alınamadı: " + error.message;
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

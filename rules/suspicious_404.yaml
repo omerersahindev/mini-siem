@@ -1,0 +1,7 @@
+id: suspicious_404
+name: Şüpheli 404 Taraması
+description: Aynı IP'den 60 saniyede 10 veya daha fazla 404 yanıtı
+severity: medium
+match: {event_type: http_request, status: "404"}
+threshold: {count: 10, window_seconds: 60}
+group_by: source_ip

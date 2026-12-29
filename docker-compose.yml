@@ -1,0 +1,13 @@
+services:
+  siem:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      API_KEY: ${API_KEY:?API_KEY gerekli}
+      DATABASE_URL: sqlite:////srv/data/siem.db
+    volumes:
+      - siem-data:/srv/data
+      - ./rules:/srv/rules:ro
+    restart: unless-stopped
+volumes:
+  siem-data:
